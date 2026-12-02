@@ -24,7 +24,7 @@ export function CartView() {
   const tgButton = useMainButton(t("checkout"), () => router.push("/checkout"), { visible: ready && !empty });
 
   if (!ready) {
-    return <p className="py-20 text-center text-sm text-neutral-500"><T k="loading" /></p>;
+    return <p className="py-20 text-center text-sm"><T k="loading" /></p>;
   }
 
   return (
@@ -33,19 +33,19 @@ export function CartView() {
       {empty ? (
         <div className="py-16 text-center">
           <p className="text-xl font-extrabold"><T k="emptyCart" /></p>
-          <p className="mt-2 text-sm text-neutral-500"><T k="emptyCartHint" /></p>
+          <p className="mt-2 text-sm"><T k="emptyCartHint" /></p>
           <Link href="/" className="btn mt-8"><T k="continueShopping" /></Link>
         </div>
       ) : (
         <div className="grid gap-10 md:grid-cols-[1fr_340px]">
-          <ul className="divide-y divide-neutral-200 border-y border-black">
+          <ul className="divide-y divide-black divide-y-2 border-y-[3px] border-black">
             {cart.lines.map((line) => (
               <CartLineRow key={`${line.id}-${line.size}`} line={line} />
             ))}
           </ul>
           <aside className="md:sticky md:top-24 md:self-start">
             <OrderTotals cart={cart} />
-            <p className="mt-4 text-xs text-neutral-500">
+            <p className="mt-4 text-xs">
               <T k="provinceCartNote" vars={{ amount: formatUSD(settings.deliveryFeeProvinceFrom) }} />
             </p>
             {!tgButton ? (
@@ -64,15 +64,15 @@ function CartLineRow({ line }: { line: PricedLine }) {
   const t = useT();
   return (
     <li className="flex gap-4 py-5">
-      <Link href={`/product/${line.id}`} className="relative aspect-[4/5] w-20 shrink-0 overflow-hidden bg-neutral-100">
+      <Link href={`/product/${line.id}`} className="relative aspect-[4/5] w-20 shrink-0 overflow-hidden bg-white border-2 border-black">
         <ProductImage photo={line.photo} alt={line.name} sizes="80px" showLabel={false} />
       </Link>
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            {line.brand ? <p className="caps truncate text-[10px] font-bold text-neutral-500">{line.brand}</p> : null}
+            {line.brand ? <p className="mono uppercase truncate text-[10px] font-bold">{line.brand}</p> : null}
             <Link href={`/product/${line.id}`} className="line-clamp-2 text-sm font-bold">{line.name}</Link>
-            <p className="mt-1 text-xs text-neutral-600">
+            <p className="mt-1 text-xs">
               <L label={sizeLabel(line.size, line.ml)} />
               {" · "}
               <Price price={line.unitPrice} regular={line.onSale ? line.regularPrice : null} strong={false} />

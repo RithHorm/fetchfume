@@ -16,7 +16,7 @@ export function Price({
     <span className={`inline-flex items-baseline gap-2 tabular-nums ${className}`}>
       <span className={strong ? "font-bold" : ""}>{formatUSD(price)}</span>
       {regular != null && regular > price ? (
-        <s className="text-[0.85em] text-neutral-400" aria-label={`was ${formatUSD(regular)}`}>
+        <s className="text-[0.85em] decoration-2" aria-label={`was ${formatUSD(regular)}`}>
           {formatUSD(regular)}
         </s>
       ) : null}

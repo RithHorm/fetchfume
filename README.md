@@ -5,7 +5,8 @@ Products, banners and delivery settings come from a **Google Sheet**. Customers 
 
 - Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · zod · hosted on Vercel
 - No database, no login, no admin panel, no API routes in v1
-- English / Khmer, black-and-white editorial design
+- English / Khmer, black-and-white "luxury brutalism" design (see [section 14](#14-pages-design-and-khmer-typography))
+- The homepage **is** the shop: hero, sticky filters and every price for every size on one scroll
 
 ---
 
@@ -24,6 +25,7 @@ Products, banners and delivery settings come from a **Google Sheet**. Customers 
 11. [Security: what was done and why](#11-security-what-was-done-and-why)
 12. [Project structure](#12-project-structure)
 13. [Tests and checks](#13-tests-and-checks)
+14. [Pages, design and Khmer typography](#14-pages-design-and-khmer-typography)
 
 ---
 
@@ -106,8 +108,8 @@ General rules for every tab:
 | `inspired_by` | no | text | Original perfume a clone is inspired by (only shown for `clone`). |
 | `gender` | no | `men` \| `women` \| `unisex` | Gender filter. |
 | `price_10`, `price_20`, `price_30` | at least one price | plain USD number: `8`, `12.5` | Decant prices. **Empty = size not offered** (hidden). |
-| `price_full` | " | USD number | Full bottle price. Empty = not offered. |
-| `full_ml` | no | whole number, e.g. `100` | Shown as "Full box 100ml". |
+| `price_full` | " | USD number | Full box price. Empty = not offered. A perfume can be sold as a **full box only** (all decant prices empty). |
+| `full_ml` | no | whole number, e.g. `100` | Shown as "BOX 100ML" on cards and "Full box 100ml" on the product page. |
 | `sale_10`, `sale_20`, `sale_30`, `sale_full` | no | USD number | Promo price. **Only used if lower than the normal price**, otherwise ignored with a warning. When used, the site shows the old price struck through, the new price, and an automatic **Sale** badge. |
 | `stock_decant` | no | `in_stock` \| `low` \| `sold_out` | Applies to 10/20/30ml. Empty = in stock. `low` adds a **Low stock** badge. |
 | `stock_full` | no | same | Applies to the full box. |
@@ -124,7 +126,9 @@ General rules for every tab:
 
 **A row is skipped** if `id` is missing or invalid, `name` is empty, no size has a valid price, or the `id` duplicates an earlier row.
 **Unknown tag values** (e.g. `occasions: beach`) are dropped with a warning; the rest of the row still works.
-A size is **sold out** when its stock column says `sold_out`. It can't be added to the cart. If every offered size is sold out, the card is greyed out but still visible.
+A size is **sold out** when its stock column says `sold_out`. It can't be added to the cart and is struck through in the price table. If every offered size is sold out, the card is greyed out but still visible.
+**Every offered size is shown with its price** on each card (`10ML $4 · 20ML $7 · 30ML $10 · BOX 100ML $28`), including the full box.
+**Header spelling is forgiving:** headers are trimmed, lower-cased, and spaces/dashes become `_`, so `Price Full` or `price-full` still map to `price_full`. A column that is still not recognised is treated as empty (with a server log warning).
 
 ### Banners tab
 
@@ -140,7 +144,7 @@ A size is **sold out** when its stock column says `sold_out`. It can't be added 
 | `image` | filename only | Hero image from `/public/banners/` (optional). |
 
 The site shows the **first** active row of each type (top to bottom) whose dates include **today in Phnom Penh**. The date check also runs in the visitor's browser, so banners switch on the right day even if the cached page is older.
-No matching bar means no bar. No matching hero means the built-in default hero (copy in `src/content/default-hero.ts`).
+No matching bar means no bar. A matching **hero** replaces the built-in default hero (same size and style); when its `end` date passes, the default hero ("FIND YOUR SCENT FOR ___", copy in `src/content/home.ts`) comes back automatically.
 
 **Useful filter links** for banners and sharing (they can be combined with `&`):
 
@@ -149,10 +153,13 @@ No matching bar means no bar. No matching hero means the built-in default hero (
 | `/?tag=sale` | Perfumes on sale |
 | `/?tag=bestseller` (`new`, `limited`) | Perfumes with that badge |
 | `/?occasion=work,date_night` | Any of these occasions |
-| `/?type=clone` · `/?gender=women` | Type / gender |
+| `/?type=clone` (`designer`) · `/?gender=women` | Type / gender |
 | `/?brand=Lattafa` | One brand (exact spelling) |
 | `/?min=5&max=15` | "From" price between $5 and $15 |
 | `/?q=vanilla` | Search |
+| `/finder` | The 3-tap Scent Finder |
+
+Old `/shop` links (with any query, e.g. `/shop?tag=sale`) permanently redirect to `/`.
 
 ### Settings tab (`key`, `value`)
 
@@ -206,7 +213,8 @@ Search the project for `TODO(owner)`:
 | --- | --- |
 | `src/config.ts` | `PAYMENT.abaNote` (ABA account name/number), `DEFAULT_LANG` (currently `"en"`), `CUSTOM_DOMAIN` (when you have one). Telegram username `fetchfume_only` and channel `https://t.me/FetchFume` are already set. |
 | `public/logo.png`, `public/og-default.png`, `public/payment/khqr.png` | Replace the placeholder images. |
-| `src/content/default-hero.ts` | Default hero copy. |
+| `src/content/home.ts` | Hero words, ticker phrases and the homepage sections (How to order, Designer vs clone, decants, Telegram). |
+| `src/content/faq.ts`, `src/content/about.ts` | FAQ answers (delivery times, authenticity) and the About story. |
 | `src/i18n/km.ts`, `src/i18n/labels.ts` | **Khmer translations need a native speaker's review.** Keep `{placeholders}` unchanged. |
 | `src/i18n/en.ts` | English UI text (edit freely). |
 
@@ -245,9 +253,37 @@ If you later change domain, update the URL in BotFather too.
 
 1. The customer adds perfumes and sizes to the cart. The cart is saved in their browser and keeps only id + size + quantity. Prices are always recalculated from the latest Sheet data, and items that became unavailable are removed with a notice.
 2. At checkout they enter name, phone (Cambodian format), delivery area (Phnom Penh or a province), address/notes and payment choice (ABA/KHQR transfer or cash on delivery). **No money is taken on the website.**
-3. **Send order on Telegram** creates an order number (`FF-YYMMDD-XXXX`), builds a plain-text English message (items, sale prices, subtotal, delivery, total, customer details, under Telegram's 4096-character limit), **copies it**, and opens the chat with **@fetchfume_only**. The customer just pastes and sends.
-4. If copying is blocked (some Telegram versions do this), the message is shown in a box with a big **Copy** button and an **Open Telegram** button.
-5. A confirmation screen shows the order number and payment instructions. For ABA, it shows your KHQR and the text: "Put your order number … in the transfer note, then send the payment screenshot on Telegram." The cart is cleared only when the customer taps **Done**.
+3. **Send order on Telegram** creates an order number (`FF-YYMMDD-XXXX`) and a short plain-English message built only from the validated, priced cart and the sanitized form fields. Province orders say `Delivery: TBC (from $X)` and `TOTAL (excl. delivery)`. Example:
+   ```
+   ORDER FF-261202-SZBT
+
+   1. Noir Oud Intense
+      20ml x2 @ $13.00 (sale, was $15.00) = $26.00
+   2. Santal Absolu
+      Full box 100ml x1 @ $85.00 = $85.00
+
+   Subtotal: $111.00
+   Delivery: FREE
+   TOTAL: $111.00
+   Payment: ABA / KHQR transfer
+
+   Name: Sok Dara
+   Phone: 012 345 678
+   Area: Phnom Penh
+   Address: St 271, near the market
+   ```
+4. In the same tap, in this order (`src/components/client/Checkout.tsx`):
+   1. the message is **copied to the clipboard** silently (a backup; failure is ignored),
+   2. the order is **saved** in the browser,
+   3. Telegram opens **your chat with the order already typed**: `https://t.me/fetchfume_only?text=<encodeURIComponent(message)>`. The customer only taps **Send**, so a human always confirms. Inside the Mini App this uses `Telegram.WebApp.openTelegramLink`.
+5. The confirmation screen says: *"Your order is ready in our chat, just tap Send. If the message box is empty, tap and hold → Paste."* It has fallback buttons **Copy message** and **Open our chat** (plain `t.me/fetchfume_only`, no text), the order number, payment instructions (KHQR + "put your order number in the transfer note" only for ABA) and "We'll confirm your order on Telegram." The cart is cleared only when the customer taps **Done**.
+
+**Why it works this way**
+
+- **No `window.open`, no waiting before opening Telegram.** Mobile browsers block `window.open` (and sometimes any new window) when it runs after an asynchronous step such as waiting for the clipboard. So the click handler never `await`s: it *starts* the copy, saves the order, then navigates in the same tab with `window.location.href = url`, which browsers always allow. Because the page may unload, the order is saved **first**; when the customer comes back (Back button or switching apps), `/checkout` rebuilds the confirmation screen from the saved order.
+- **Length limit.** If the encoded link would be longer than ~2000 characters (very large carts or long addresses), the `text` part is skipped and the link opens the plain chat; the screen then tells the customer to paste the copied message. Normal orders (3 to 5 items) are ~500 to 900 characters.
+- **Not `t.me/share/url`.** That opens a "choose a chat" picker, so customers could send the order anywhere. The `?text=` link always targets **@fetchfume_only** (from `src/config.ts`, never the Sheet).
+- `buildTelegramOrderUrl` in `src/lib/order.ts` is pure and unit-tested (encoding, 2000-character cutoff, username check).
 
 ---
 
@@ -319,13 +355,15 @@ Next.js publishes security fixes regularly. **Merge Dependabot PRs for `next` pr
 ```
 src/
   config.ts              Telegram username/channel, payment note, site URL, default language
-  app/                   Pages: home (catalog), product/[id], cart, checkout, error + 404 pages
+  app/                   Pages: / (shop), product/[id], finder, faq, about, cart, checkout, error + 404
   data/                  SERVER-ONLY: fetch CSV, parse, validate (swap for a database later)
-  lib/                   Pure shared logic: pricing.ts (all money math), order.ts, safe.ts, filters, phone
+  lib/                   Pure shared logic: pricing.ts (all money math), order.ts (message + Telegram link),
+                         product.ts (price table, related), filters.ts (URL + chips), finder.ts, banner-pick, safe, phone
   i18n/                  en.ts, km.ts, labels.ts (tag value to EN/KM), size labels
-  components/            Server-friendly UI (cards, badges, meters, header, footer, T = bilingual text)
-  components/client/     Client Components: cart, catalog filters, language toggle, checkout, Telegram
-  content/default-hero.ts
+  components/            Server-friendly UI (ProductCard, PriceTable, Ticker, SectionHeader, header, footer, T = bilingual text)
+  components/home/       Homepage hero (default + promo) and numbered sections
+  components/client/     Client Components: cart, shop bar + filters, menu, finder, checkout, Telegram
+  content/               Editable copy: home.ts (hero words, ticker, sections), faq.ts, about.ts
   server/                Reserved for ABA PayWay (empty in v1)
 public/                  logo, share image, KHQR, product/banner photos, lang-init.js
 sample-data/             Example CSVs for all three tabs
@@ -339,10 +377,44 @@ The UI only talks to `src/data/index.ts` (`getProducts`, `getProduct`, `getCartP
 ## 13. Tests and checks
 
 ```bash
-npm test            # 93 unit tests
+npm test            # 140+ unit tests
 npm run typecheck
 npm run build
 npm audit
 ```
 
-Tests cover: the CSV parser (BOM, quoted commas, quotes, line breaks, CRLF), `pricing.ts` (sale prices, sold-out sizes, 10-per-line cap, delivery threshold including `0` and empty, province), `safe.ts` (filename and link checks, control-character stripping), the order number, and the order message's 4096-character limit.
+Tests cover: the CSV parser (BOM, quoted commas, quotes, line breaks, CRLF, header normalization), product rows with decants + full box and full box only (`schemas.test.ts`), the price table and related products (`product.test.ts`), `pricing.ts` (sale prices, sold-out sizes, full-box-only lines, 10-per-line cap, delivery threshold including `0` and empty, province), the order number, the order message (exact format, province wording, field limits, 4096-character limit), the prefilled Telegram link (encoding, ~2000-character cutoff, no `share/url`), filters and chips (`filters.test.ts`), banner selection by date (`banner-pick.test.ts`), the Scent Finder (`finder.test.ts`) and `safe.ts`.
+
+---
+
+## 14. Pages, design and Khmer typography
+
+### Pages
+
+| Path | What it is |
+| --- | --- |
+| `/` | **The shop.** Announcement bar (Banners `bar`), hero (~70% of the screen on phones so the grid peeks below), ticker, **01 Shop** with the sticky filter bar and grid, then **02 How to order**, **03 Designer vs clone**, **04 How decants work**, **05 Telegram channel**, **06 FAQ preview**, separated by tickers. |
+| `/product/<id>` | Big photo, huge name, the selected size's price in huge type, a tile for every size (incl. full box), notes Top/Heart/Base, longevity/projection bars, Add to cart, "You may also like" (same occasion). |
+| `/finder` | Scent Finder: occasion → vibe (fresh/sweet/woody/spicy) → budget per 10ml → 3 suggestions from current data. Runs entirely in the browser; nothing is stored or sent. |
+| `/faq`, `/about` | Copy in `src/content/faq.ts` / `about.ts` (marked `TODO(owner)`). Delivery amounts in the FAQ come from the Settings tab. |
+| `/cart`, `/checkout` | Unchanged logic, restyled. |
+
+**Hero.** The default hero says "FIND YOUR SCENT FOR ___"; the last word cycles SCHOOL → WORK → DATE NIGHT → CLUBBING → SPECIAL NIGHTS and tapping it filters the shop to that occasion. Below it is a swipeable (mouse-draggable) row of best sellers (`bestseller` badge first, topped up to 4 with other available perfumes) over an outlined scent-notes ticker. An active Banners `hero` row replaces it for its date range.
+
+**Sticky filter bar.** Search icon, then scrollable chips: All · Best sellers · New · Sale · Designer · Clone · each occasion. **Filters** opens a bottom sheet with brand, gender and price range. Everything is mirrored in the URL (see the filter links table in section 4).
+
+### Design system (`src/app/globals.css`)
+
+- Black and white only. Greys (`--muted`, `--muted-bg`) are used **only** for disabled and sold-out states. No colours, gradients, rounded corners or blur.
+- Type: Inter 800/900 (`.display`, `.heavy`) for headings, names and prices; JetBrains Mono (`.mono`) for sizes, ml, order and section numbers. Both are self-hosted by `next/font` at build time (no runtime Google requests, CSP unchanged).
+- `.btn` / `.btn-outline` / `.press-shadow`: thick borders and a hard `4px 4px 0 #000` shadow; pressing moves the element into its shadow. `.grid-lines` draws shared lines between grid cells. `.chip`, `.field`, `.brut-box`.
+- `Ticker` (`src/components/Ticker.tsx`): CSS-only marquee (transform keyframes); the duplicated copy is `aria-hidden`.
+- **No new runtime dependencies** were added: all animation is CSS plus two tiny hooks (the cycling word interval and mouse drag on the best-seller row). It is light enough for Telegram's webview on mid-range Android (transforms only, no blur, no WebGL).
+- **Reduced motion** (`prefers-reduced-motion`): tickers stand still (the duplicate copy is hidden), the hero word doesn't cycle, transitions are instant.
+- **Accessibility:** the cycling word has no `aria-live`; its link is labelled e.g. "Shop perfumes for school". The menu and filter sheet are dialogs that close with Esc; the menu keeps focus inside while open.
+
+### Khmer typography
+
+- Khmer stacked vowels and subscripts (coeng) need room above and below the line. Inside giant headings, Khmer text is set **smaller (0.74×)** with **taller line-height (1.45)**, and headings never use `overflow: hidden`. The hero uses `overflow-x: clip` so only the sideways ticker is clipped, never the vertical vowels.
+- Khmer text is never uppercased or letter-spaced. This rule targets Khmer text only, not `<html lang="km">`, so Latin product names stay uppercase in Khmer mode. Always-Latin headings (product names) carry the `latin` class so they keep tight line-height.
+- Check new copy in Khmer mode on a phone: menu items, section titles and the hero word are the longest.

@@ -4,43 +4,63 @@ import Link from "next/link";
 import { useState } from "react";
 import { sizeLabel } from "@/i18n/size";
 import { STOCK_LABELS } from "@/i18n/labels";
+import { formatUSD } from "@/lib/format";
 import { MAX_CART_LINES, MAX_QTY_PER_LINE } from "@/lib/pricing";
-import { effectivePrice, isAvailable } from "@/lib/product";
+import { compactSizeLabel, effectivePrice, isAvailable, priceRows } from "@/lib/product";
 import type { SizeKey, SizeOption } from "@/lib/types";
-import { Price } from "../Price";
 import { L, T } from "../T";
 import { useCart, type AddResult } from "./cart";
 import { useT } from "./lang";
 
+/**
+ * Huge price of the selected size + a tile for EVERY size (decants and the full box),
+ * quantity and Add to cart.
+ */
 export function AddToCart({ productId, sizes }: { productId: string; sizes: SizeOption[] }) {
   const t = useT();
   const { add } = useCart();
-  const firstAvailable = sizes.find(isAvailable)?.size ?? null;
+  const ordered = priceRows({ sizes }).map((r) => sizes.find((s) => s.size === r.size)!);
+  const firstAvailable = ordered.find(isAvailable)?.size ?? null;
   const [selected, setSelected] = useState<SizeKey | null>(firstAvailable);
   const [qty, setQty] = useState(1);
   const [result, setResult] = useState<AddResult | null>(null);
 
   const allSoldOut = firstAvailable === null;
-  const current = sizes.find((s) => s.size === selected);
+  const current = ordered.find((s) => s.size === selected) ?? ordered[0];
 
   return (
     <div>
-      <fieldset>
-        <legend className="caps mb-3 text-[11px] font-bold"><T k="size" /></legend>
-        <div className="grid grid-cols-2 gap-2">
-          {sizes.map((s) => {
+      {current ? (
+        <div className={`flex flex-wrap items-end gap-x-4 gap-y-1 ${allSoldOut ? "text-[var(--muted)]" : ""}`}>
+          <span className="heavy text-7xl leading-[0.85] tabular-nums sm:text-8xl">{formatUSD(effectivePrice(current))}</span>
+          <span className="flex flex-col pb-1">
+            {current.salePrice !== null ? (
+              <s className="mono text-lg decoration-2">
+                <span className="sr-only"><T k="wasPrice" vars={{ price: formatUSD(current.price) }} /> </span>
+                <span aria-hidden>{formatUSD(current.price)}</span>
+              </s>
+            ) : null}
+            <span className="mono text-sm font-bold">{compactSizeLabel(current.size, current.ml)}</span>
+          </span>
+        </div>
+      ) : null}
+
+      <fieldset className="mt-8">
+        <legend className="mono mb-3 text-xs font-bold uppercase"><T k="size" /> · {ordered.length}</legend>
+        <div className="grid grid-cols-2 gap-3">
+          {ordered.map((s) => {
             const disabled = !isAvailable(s);
-            const on = s.size === selected;
+            const on = s.size === selected && !disabled;
             return (
               <label
                 key={s.size}
-                className={`press relative flex cursor-pointer flex-col gap-1 border p-3 transition-colors ${
+                className={`relative flex cursor-pointer flex-col gap-1 border-2 p-3 transition-[transform,box-shadow] duration-100 ${
                   disabled
-                    ? "cursor-not-allowed border-neutral-200 text-neutral-400"
+                    ? "cursor-not-allowed border-[var(--muted)] bg-[var(--muted-bg)] text-[var(--muted)]"
                     : on
-                      ? "border-black bg-black text-white"
-                      : "border-neutral-300 hover:border-black"
-                }`}
+                      ? "translate-x-[3px] translate-y-[3px] border-black bg-black text-white"
+                      : "border-black bg-white shadow-[3px_3px_0_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none"
+                } has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-black`}
               >
                 <input
                   type="radio"
@@ -54,11 +74,16 @@ export function AddToCart({ productId, sizes }: { productId: string; sizes: Size
                     setResult(null);
                   }}
                 />
-                <span className="text-sm font-bold"><L label={sizeLabel(s.size, s.ml)} /></span>
-                <span className="text-sm">
-                  <Price price={effectivePrice(s)} regular={s.salePrice !== null ? s.price : null} strong={false} />
+                <span className={`mono text-xs font-bold uppercase ${disabled ? "line-through" : ""}`}>
+                  <L label={sizeLabel(s.size, s.ml)} />
                 </span>
-                <span className={`text-[11px] ${on && !disabled ? "text-white/80" : disabled ? "" : s.stock === "low" ? "font-bold" : "text-neutral-500"}`}>
+                <span className="flex items-baseline gap-2">
+                  <span className={`heavy text-2xl tabular-nums ${disabled ? "line-through" : ""}`}>{formatUSD(effectivePrice(s))}</span>
+                  {s.salePrice !== null && !disabled ? (
+                    <s className="mono text-[13px] decoration-2" aria-hidden>{formatUSD(s.price)}</s>
+                  ) : null}
+                </span>
+                <span className={`mono text-[11px] uppercase ${s.stock === "low" && !disabled ? "font-bold" : ""}`}>
                   <L label={STOCK_LABELS[s.stock]} />
                 </span>
               </label>
@@ -68,11 +93,11 @@ export function AddToCart({ productId, sizes }: { productId: string; sizes: Size
       </fieldset>
 
       {allSoldOut ? (
-        <p className="mt-6 border border-neutral-300 p-4 text-sm text-neutral-600"><T k="allSoldOut" /></p>
+        <p className="mt-6 border-2 border-[var(--muted)] p-4 text-sm font-bold text-[var(--muted)]"><T k="allSoldOut" /></p>
       ) : (
         <>
           <div className="mt-6 flex items-center justify-between">
-            <span className="caps text-[11px] font-bold"><T k="quantity" /></span>
+            <span className="mono text-xs font-bold uppercase"><T k="quantity" /></span>
             <QtyStepper value={qty} onChange={(q) => { setQty(q); setResult(null); }} labels={{ dec: t("decrease"), inc: t("increase") }} />
           </div>
 
@@ -86,23 +111,23 @@ export function AddToCart({ productId, sizes }: { productId: string; sizes: Size
             }}
           >
             <T k="addToCart" />
-            {current ? <span className="ml-2 font-normal tabular-nums">· <Price price={effectivePrice(current) * qty} strong={false} /></span> : null}
+            {current ? <span className="mono font-bold tabular-nums">· {formatUSD(effectivePrice(current) * qty)}</span> : null}
           </button>
 
           <div aria-live="polite" className="min-h-6">
             {result ? (
-              <p className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+              <p className="mt-4 flex flex-wrap items-center justify-between gap-2 border-2 border-black p-3 text-sm font-bold">
                 <span>
                   {result === "full" ? (
                     <T k="cartFull" vars={{ max: MAX_CART_LINES }} />
                   ) : (
                     <>
-                      <T k="added" />
+                      ✓ <T k="added" />
                       {result === "capped" ? <> · <T k="maxQtyReached" vars={{ max: MAX_QTY_PER_LINE }} /></> : null}
                     </>
                   )}
                 </span>
-                <Link href="/cart" className="font-bold underline underline-offset-4"><T k="viewCart" /></Link>
+                <Link href="/cart" className="uppercase underline underline-offset-4"><T k="viewCart" /> →</Link>
               </p>
             ) : null}
           </div>
@@ -124,12 +149,12 @@ export function QtyStepper({
   max?: number;
 }) {
   return (
-    <div className="flex items-center border border-black">
-      <button type="button" className="press flex h-10 w-10 items-center justify-center disabled:text-neutral-300" onClick={() => onChange(value - 1)} disabled={value <= 1} aria-label={labels.dec}>
+    <div className="flex items-center border-2 border-black">
+      <button type="button" className="press flex h-10 w-10 items-center justify-center text-lg font-extrabold disabled:text-[var(--muted)]" onClick={() => onChange(value - 1)} disabled={value <= 1} aria-label={labels.dec}>
         −
       </button>
-      <span className="w-8 text-center text-sm font-bold tabular-nums" aria-live="polite">{value}</span>
-      <button type="button" className="press flex h-10 w-10 items-center justify-center disabled:text-neutral-300" onClick={() => onChange(value + 1)} disabled={value >= max} aria-label={labels.inc}>
+      <span className="mono w-9 border-x-2 border-black text-center text-sm font-bold leading-10 tabular-nums" aria-live="polite">{value}</span>
+      <button type="button" className="press flex h-10 w-10 items-center justify-center text-lg font-extrabold disabled:text-[var(--muted)]" onClick={() => onChange(value + 1)} disabled={value >= max} aria-label={labels.inc}>
         +
       </button>
     </div>

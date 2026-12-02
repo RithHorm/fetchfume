@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Kantumruy_Pro } from "next/font/google";
+import { Inter, JetBrains_Mono, Kantumruy_Pro } from "next/font/google";
 import type { ReactNode } from "react";
 import { DEFAULT_LANG, getSiteUrl, SHOP_NAME } from "@/config";
 import { getBanners, getCartProducts, getSettings } from "@/data";
@@ -14,8 +14,15 @@ import "./globals.css";
 // Fonts are downloaded at build time and served from our own domain (no runtime Google requests).
 const inter = Inter({
   subsets: ["latin"],
-  weight: ["400", "700", "800"],
+  weight: ["400", "700", "800", "900"],
   variable: "--font-inter",
+  display: "swap",
+});
+// Small details only (sizes, ml, order numbers, section numbers).
+const mono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "700"],
+  variable: "--font-mono-face",
   display: "swap",
 });
 const kantumruy = Kantumruy_Pro({
@@ -62,7 +69,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html
       lang={DEFAULT_LANG}
       data-lang={DEFAULT_LANG}
-      className={`${inter.variable} ${kantumruy.variable}`}
+      className={`${inter.variable} ${mono.variable} ${kantumruy.variable}`}
       // lang-init.js may switch the language before React loads.
       suppressHydrationWarning
     >

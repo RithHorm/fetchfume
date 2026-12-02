@@ -57,6 +57,18 @@ describe("priceCart: items", () => {
     expect(r.lines[0]).toMatchObject({ size: "full", lowStock: true });
   });
 
+  it("prices a full-box-only product (no decants)", () => {
+    const box: CartProduct = {
+      id: "box", name: "Box", brand: "B", photo: null,
+      sizes: [{ size: "full", price: 85, salePrice: 79.5, stock: "in_stock", ml: 100 }],
+    };
+    const r = priceCart([{ id: "box", size: "full", qty: 2 }, { id: "box", size: "10", qty: 1 }], new Map([[box.id, box]]), settings(), "phnom_penh");
+    expect(r.lines).toEqual([expect.objectContaining({ size: "full", ml: 100, unitPrice: 79.5, regularPrice: 85, onSale: true, lineTotal: 159 })]);
+    expect(r.removed).toEqual([expect.objectContaining({ size: "10", reason: "size_unavailable" })]);
+    expect(r.delivery).toMatchObject({ free: true, fee: 0 });
+    expect(r.total).toBe(159);
+  });
+
   it("caps quantity at 10 per line and merges duplicate lines", () => {
     const r = priceCart(
       [{ id: "oud", size: "10", qty: 7 }, { id: "oud", size: "10", qty: 6 }],

@@ -20,7 +20,7 @@ export function CartNotices() {
   return (
     <>
       {ready && !persistent ? (
-        <p className="mb-4 border border-neutral-300 p-3 text-xs text-neutral-600"><T k="storageUnavailable" /></p>
+        <p className="mb-4 border border-black p-3 text-xs"><T k="storageUnavailable" /></p>
       ) : null}
       {has ? (
         <div className="mb-6 border border-black p-4 text-sm" role="status">

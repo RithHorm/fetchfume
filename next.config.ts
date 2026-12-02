@@ -45,6 +45,13 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/*": ["./sample-data/**/*"],
   },
+  // The homepage IS the shop. Old /shop links (query string is kept) go to /.
+  async redirects() {
+    return [
+      { source: "/shop", destination: "/", permanent: true },
+      { source: "/shop/:path*", destination: "/", permanent: true },
+    ];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

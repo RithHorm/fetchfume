@@ -55,6 +55,12 @@ describe("csvToRecords", () => {
     ]);
   });
 
+  it("normalizes header spaces/dashes/case so 'Price Full' still maps to price_full", () => {
+    const { headers, records } = csvToRecords(parseCsv("ID,Price Full, full-ML ,SALE  FULL,Stock_Full\nx,120,100,99,low"));
+    expect(headers).toEqual(["id", "price_full", "full_ml", "sale_full", "stock_full"]);
+    expect(records[0]?.data).toEqual({ id: "x", price_full: "120", full_ml: "100", sale_full: "99", stock_full: "low" });
+  });
+
   it("fills missing trailing cells with empty strings", () => {
     const { records } = csvToRecords(parseCsv("a,b,c\n1"));
     expect(records[0]?.data).toEqual({ a: "1", b: "", c: "" });

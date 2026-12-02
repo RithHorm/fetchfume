@@ -1,5 +1,5 @@
 active,type,start,end,title_en,title_km,subtitle_en,subtitle_km,button_en,button_km,link,image
 TRUE,bar,2026-01-01,2027-12-31,Free delivery in Phnom Penh on orders over $30,ដឹកឥតគិតថ្លៃក្នុងភ្នំពេញ សម្រាប់ការបញ្ជាទិញលើស $30,,,,,/?tag=sale,
+TRUE,bar,2026-01-01,2027-12-31,Unsafe link example,,"Never displayed (the bar above wins), but the server logs that its external link is ignored: only links starting with / are allowed.",,,,https://example.com,
 TRUE,hero,2026-11-20,2026-12-31,Year-end sale,ការបញ្ចុះតម្លៃចុងឆ្នាំ,"SAMPLE BANNER. Selected decants on sale until 31 December.",បដាគំរូ។ ដបចែកមួយចំនួនបញ្ចុះតម្លៃរហូតដល់ថ្ងៃទី ៣១ ធ្នូ។,Shop the sale,មើលទំនិញបញ្ចុះតម្លៃ,/?tag=sale,
 FALSE,hero,2026-01-01,2027-12-31,Inactive hero,,This row is never shown.,,Go,,/,
-TRUE,hero,2026-01-01,2027-12-31,Unsafe link example,,"This banner's external link is ignored (only links starting with / are allowed).",,Click,,https://example.com,

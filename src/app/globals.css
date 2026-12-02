@@ -1,12 +1,28 @@
 @import "tailwindcss";
 
-/* One font stack: Inter (Latin) first, Kantumruy Pro (Khmer) second, then system-ui. */
+/*
+ * FetchFume design system: "luxury brutalism", black and white only.
+ * - Heavy Inter (800/900) for headings, names and prices; JetBrains Mono for small details.
+ * - Thick black lines, sharp corners, hard offset shadows that you "press into".
+ * - Greys ONLY for disabled / sold-out states.
+ */
 @theme inline {
   --font-sans: var(--font-inter), var(--font-kantumruy), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-mono-face), var(--font-kantumruy), ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
 
 :root {
   color-scheme: light;
+  --ink: #000;
+  --paper: #fff;
+  --muted: #a3a3a3; /* disabled / sold-out text only */
+  --muted-bg: #e5e5e5; /* disabled / sold-out fills only */
+  --line: 2px;
+  --line-thick: 3px;
+  --shadow: 4px 4px 0 var(--ink);
+  --shadow-sm: 3px 3px 0 var(--ink);
+  --header-h: 3.75rem;
+
   /* Safe areas: iOS notch (env) or Telegram Mini App insets (set by telegram-web-app.js). */
   --safe-top: max(env(safe-area-inset-top, 0px), calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)));
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), calc(var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px)));
@@ -15,21 +31,23 @@
 }
 
 html {
-  background: #fff;
-  color: #000;
+  background: var(--paper);
+  color: var(--ink);
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
+  scroll-padding-top: calc(var(--safe-top) + var(--header-h) + 3.5rem);
 }
 
 body {
   min-height: 100dvh;
-  background: #fff;
+  background: var(--paper);
   font-family: var(--font-sans);
   padding-top: var(--safe-top);
   padding-left: var(--safe-left);
   padding-right: var(--safe-right);
   padding-bottom: var(--safe-bottom);
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
 }
 
 /* White strip behind the notch / Telegram header so scrolled content never shows there. */
@@ -38,7 +56,7 @@ body::before {
   position: fixed;
   inset: 0 0 auto 0;
   height: var(--safe-top);
-  background: #fff;
+  background: var(--paper);
   z-index: 60;
 }
 
@@ -50,78 +68,186 @@ html:not([data-lang="km"]) [data-l="km"] {
 }
 
 /* ---------- Khmer typography ----------
-   Taller line-height, and never uppercase or letter-spacing on Khmer script. */
-[lang="km"] {
+   Taller line-height, and never uppercase or letter-spacing on Khmer script.
+   :not(html) matters: <html lang="km"> must not switch off uppercase for Latin product names. */
+:not(html)[lang="km"] {
   line-height: 1.7;
 }
-[lang="km"],
-[lang="km"] * {
+:not(html)[lang="km"],
+:not(html)[lang="km"] * {
   text-transform: none !important;
   letter-spacing: normal !important;
 }
 
 @layer components {
+  /* ----- type ----- */
+  .display {
+    font-weight: 900;
+    line-height: 0.9;
+    letter-spacing: -0.045em;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+  }
+  /* Khmer in huge headings: smaller and much taller lines so stacked vowels / subscripts
+     (coeng) are never clipped. Kantumruy Pro tops out at 700. Never put overflow:hidden on these. */
+  .display [lang="km"] {
+    font-size: 0.74em;
+    font-weight: 700;
+    line-height: 1.45;
+    padding-block: 0.06em;
+  }
+  /* .latin = headings that are always Latin (product names): keep them tight in Khmer mode. */
+  html[data-lang="km"] .display:not(.latin) {
+    line-height: 1.25;
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+  }
   .caps {
     text-transform: uppercase;
     letter-spacing: 0.14em;
   }
+  .heavy {
+    font-weight: 900;
+    letter-spacing: -0.03em;
+  }
+  /* Outlined letters. text-shadow (not -webkit-text-stroke): stroke draws Inter's internal
+     overlapping contours as stray lines; a white fill + 8 hard shadows gives a clean outline. */
+  .outline-text {
+    color: var(--paper);
+    text-shadow:
+      -1.5px -1.5px 0 var(--ink), 1.5px -1.5px 0 var(--ink), -1.5px 1.5px 0 var(--ink), 1.5px 1.5px 0 var(--ink),
+      0 -1.5px 0 var(--ink), 0 1.5px 0 var(--ink), -1.5px 0 0 var(--ink), 1.5px 0 0 var(--ink);
+  }
 
+  /* ----- boxes ----- */
+  .brut-box {
+    border: var(--line) solid var(--ink);
+    background: var(--paper);
+    box-shadow: var(--shadow);
+  }
+  .rule {
+    border-color: var(--ink);
+    border-style: solid;
+  }
+
+  /* Grid with shared visible lines between cells. */
+  .grid-lines {
+    border-top: var(--line) solid var(--ink);
+    border-left: var(--line) solid var(--ink);
+  }
+  .grid-lines > * {
+    border-right: var(--line) solid var(--ink);
+    border-bottom: var(--line) solid var(--ink);
+  }
+
+  /* ----- buttons: hard shadow, pressing moves the button INTO its shadow ----- */
   .btn,
   .btn-outline {
     display: inline-flex;
-    min-height: 3rem;
+    min-height: 3.25rem;
     align-items: center;
     justify-content: center;
+    gap: 0.5rem;
     padding: 0.75rem 1.5rem;
-    font-size: 0.875rem;
-    font-weight: 700;
-    border: 1px solid #000;
+    font-size: 0.9375rem;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+    border: var(--line) solid var(--ink);
     border-radius: 0;
-    transition: background-color 150ms, color 150ms, transform 120ms;
+    box-shadow: var(--shadow);
+    transition: transform 90ms ease-out, box-shadow 90ms ease-out, background-color 120ms, color 120ms;
     user-select: none;
+    touch-action: manipulation;
   }
   .btn {
-    background: #000;
-    color: #fff;
-  }
-  .btn:hover {
-    background: #262626;
+    background: var(--ink);
+    color: var(--paper);
   }
   .btn-outline {
-    background: #fff;
-    color: #000;
+    background: var(--paper);
+    color: var(--ink);
   }
-  .btn-outline:hover {
-    background: #000;
-    color: #fff;
+  @media (hover: hover) {
+    .btn:hover {
+      background: var(--paper);
+      color: var(--ink);
+    }
+    .btn-outline:hover {
+      background: var(--ink);
+      color: var(--paper);
+    }
   }
   .btn:active,
-  .btn-outline:active,
-  .press:active {
-    transform: scale(0.98);
+  .btn-outline:active {
+    transform: translate(4px, 4px);
+    box-shadow: 0 0 0 var(--ink);
   }
   .btn:disabled,
   .btn-outline:disabled {
-    background: #e5e5e5;
-    border-color: #e5e5e5;
-    color: #a3a3a3;
+    background: var(--muted-bg);
+    border-color: var(--muted);
+    color: var(--muted);
+    box-shadow: none;
     cursor: not-allowed;
     transform: none;
   }
 
+  /* Small press feedback for chips, icon buttons and cards. */
+  .press {
+    transition: transform 90ms ease-out, box-shadow 90ms ease-out;
+    touch-action: manipulation;
+  }
+  .press:active {
+    transform: translate(2px, 2px);
+  }
+  .press-shadow {
+    box-shadow: var(--shadow-sm);
+  }
+  .press-shadow:active {
+    transform: translate(3px, 3px);
+    box-shadow: 0 0 0 var(--ink);
+  }
+
+  .chip {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 2.25rem;
+    padding: 0.35rem 0.8rem;
+    white-space: nowrap;
+    border: var(--line) solid var(--ink);
+    background: var(--paper);
+    font-size: 0.75rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .chip[aria-pressed="true"],
+  .chip.is-on {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
   .field {
-    border: 1px solid #000;
+    border: var(--line) solid var(--ink);
     border-radius: 0;
-    background: #fff;
+    background: var(--paper);
     padding: 0.7rem 0.8rem;
     font-size: 1rem; /* 16px prevents iOS zoom on focus */
     outline: none;
   }
   .field:focus {
-    box-shadow: inset 0 0 0 1px #000;
+    box-shadow: var(--shadow-sm);
   }
   .field[aria-invalid="true"] {
-    border-width: 2px;
+    border-width: var(--line-thick);
   }
 
   .safe-top {
@@ -138,21 +264,75 @@ html:not([data-lang="km"]) [data-l="km"] {
     display: none;
   }
 
-  .sheet {
-    animation: sheet-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Bottom sheet (filters) and full-screen menu. */
+  .sheet-up {
+    animation: sheet-up 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .fade-in {
+    animation: fade-in 160ms ease-out;
+  }
+
+  /* ----- ticker (marquee) -----
+     Two identical copies in a track moved by -50%: seamless loop, transform only (GPU-cheap).
+     padding-block keeps Khmer vowels above/below the line from being clipped. */
+  .ticker {
+    overflow: hidden;
+    padding-block: 0.35em;
+  }
+  .ticker-track {
+    display: flex;
+    width: max-content;
+    animation: ticker var(--ticker-duration, 40s) linear infinite;
+    will-change: transform;
+  }
+  .ticker-track.reverse {
+    animation-direction: reverse;
+  }
+  .ticker-group {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+  }
+
+  /* Hero cycling word. */
+  .word-in {
+    animation: word-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  /* Price-table sold-out row. */
+  .sold {
+    color: var(--muted);
+    text-decoration: line-through;
+    text-decoration-thickness: 2px;
   }
 }
 
-@keyframes sheet-in {
+@keyframes ticker {
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+@keyframes sheet-up {
   from {
-    transform: translateX(24px);
+    transform: translateY(32px);
+    opacity: 0;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes word-in {
+  from {
+    transform: translateY(0.25em);
     opacity: 0;
   }
 }
 
 :focus-visible {
-  outline: 2px solid #000;
-  outline-offset: 2px;
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -160,6 +340,16 @@ html:not([data-lang="km"]) [data-l="km"] {
   *::before,
   *::after {
     animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+  /* Static ticker: no movement and no duplicate copy. */
+  .ticker-track {
+    animation: none !important;
+    transform: none !important;
+  }
+  .ticker-group[aria-hidden="true"] {
+    display: none;
   }
 }

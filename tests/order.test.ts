@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { buildOrderMessage, FIELD_LIMITS, generateOrderNumber, TELEGRAM_MESSAGE_LIMIT, type CustomerDetails } from "@/lib/order";
+import {
+  buildOrderMessage, buildTelegramOrderUrl, FIELD_LIMITS, generateOrderNumber, TELEGRAM_MESSAGE_LIMIT, type CustomerDetails,
+} from "@/lib/order";
 import { normalizeCambodianPhone } from "@/lib/phone";
 import { MAX_CART_LINES, MAX_QTY_PER_LINE, priceCart } from "@/lib/pricing";
 import type { CartProduct, Settings } from "@/lib/types";
@@ -43,30 +45,67 @@ describe("buildOrderMessage", () => {
       id: "oud", name: "Noir Oud", brand: "Maison", photo: null,
       sizes: [{ size: "20", price: 15, salePrice: 13, stock: "in_stock", ml: 20 }],
     };
-    const cart = priceCart([{ id: "oud", size: "20", qty: 2 }], new Map([[p.id, p]]), settings, "phnom_penh");
-    const msg = buildOrderMessage({ orderNumber: "FF-261126-AB2C", cart, customer, now: new Date("2026-11-26T03:00:00Z") });
-    expect(msg).toContain("NEW ORDER FF-261126-AB2C");
-    expect(msg).toContain("Date: 2026-11-26 10:00 (Phnom Penh)");
-    expect(msg).toContain("1. Noir Oud - Maison");
-    expect(msg).toContain("20ml x 2 @ $13.00 (sale, was $15.00) = $26.00");
-    expect(msg).toContain("Subtotal: $26.00");
-    expect(msg).toContain("Delivery (Phnom Penh): $1.50");
-    expect(msg).toContain("TOTAL: $27.50");
-    expect(msg).toContain("Payment: ABA / KHQR transfer");
-    expect(msg).toContain("Phone: 012 345 678");
+    const box: CartProduct = {
+      id: "box", name: "Santal Box", brand: "Maison", photo: null,
+      sizes: [{ size: "full", price: 85, salePrice: null, stock: "in_stock", ml: 100 }],
+    };
+    const map = new Map([[p.id, p], [box.id, box]]);
+    const cart = priceCart([{ id: "oud", size: "20", qty: 2 }, { id: "box", size: "full", qty: 1 }], map, settings, "phnom_penh");
+    const msg = buildOrderMessage({ orderNumber: "FF-261126-AB2C", cart, customer });
+    expect(msg).toBe(
+      [
+        "ORDER FF-261126-AB2C",
+        "",
+        "1. Noir Oud",
+        "   20ml x2 @ $13.00 (sale, was $15.00) = $26.00",
+        "2. Santal Box",
+        "   Full box 100ml x1 @ $85.00 = $85.00",
+        "",
+        "Subtotal: $111.00",
+        "Delivery: FREE",
+        "TOTAL: $111.00",
+        "Payment: ABA / KHQR transfer",
+        "",
+        "Name: Sok Dara",
+        "Phone: 012 345 678",
+        "Area: Phnom Penh",
+        "Address: St 271, near the market",
+      ].join("\n"),
+    );
   });
 
-  it("province orders say delivery is to be confirmed and exclude it from the total", () => {
+  it("charges the Phnom Penh fee below the free-delivery threshold", () => {
+    const p = product(1);
+    const cheap: CartProduct = { ...p, sizes: [{ size: "10", price: 8, salePrice: null, stock: "in_stock", ml: 10 }] };
+    const cart = priceCart([{ id: "p1", size: "10", qty: 1 }], new Map([[cheap.id, cheap]]), settings, "phnom_penh");
+    const msg = buildOrderMessage({ orderNumber: "FF-261126-AAAA", cart, customer });
+    expect(msg).toContain("Delivery: $1.50\nTOTAL: $9.50");
+  });
+
+  it("province orders: 'Delivery: TBC (from $X)' and the total is labelled excl. delivery", () => {
     const p = product(1);
     const cart = priceCart([{ id: "p1", size: "full", qty: 1 }], new Map([[p.id, p]]), settings, "province");
     const msg = buildOrderMessage({
       orderNumber: "FF-261126-AAAA", cart,
       customer: { ...customer, area: "province", provinceName: "Siem Reap", payment: "cod" },
     });
-    expect(msg).toContain("Delivery (province): to be confirmed (from $1.50)");
+    expect(msg).toContain("Delivery: TBC (from $1.50)");
     expect(msg).toContain("TOTAL (excl. delivery): $9999.99");
+    expect(msg).not.toMatch(/^TOTAL: /m);
     expect(msg).toContain("Area: Province - Siem Reap");
     expect(msg).toContain("Payment: Cash on delivery");
+  });
+
+  it("caps customer field lengths", () => {
+    const p = product(1);
+    const cart = priceCart([{ id: "p1", size: "10", qty: 1 }], new Map([[p.id, p]]), settings, "phnom_penh");
+    const msg = buildOrderMessage({
+      orderNumber: "FF-261126-AAAA", cart,
+      customer: { ...customer, name: "X".repeat(500), phone: "9".repeat(500), address: "Y".repeat(5000) },
+    });
+    expect(msg).toContain(`Name: ${"X".repeat(FIELD_LIMITS.name)}\n`);
+    expect(msg).toContain(`Phone: ${"9".repeat(FIELD_LIMITS.phone)}\n`);
+    expect(msg.endsWith(`Address: ${"Y".repeat(FIELD_LIMITS.address)}`)).toBe(true);
   });
 
   it("strips control characters from customer input", () => {
@@ -111,6 +150,53 @@ describe("buildOrderMessage", () => {
     const msg = buildOrderMessage({ orderNumber: "FF-261126-AAAA", cart: big, customer });
     expect(msg.length).toBeLessThanOrEqual(TELEGRAM_MESSAGE_LIMIT);
     expect(msg.endsWith("…(message shortened)")).toBe(true);
+  });
+});
+
+describe("buildTelegramOrderUrl", () => {
+  it("opens OUR chat with the message pre-typed, fully encoded", () => {
+    const message = "ORDER FF-1\n1. Rose & Oud #2 = $8.00\nName: សុខ ដារ៉ា?";
+    const { url, prefilled } = buildTelegramOrderUrl("fetchfume_only", message);
+    expect(prefilled).toBe(true);
+    expect(url).toBe(`https://t.me/fetchfume_only?text=${encodeURIComponent(message)}`);
+    expect(url).toContain("%0A"); // newline
+    expect(url).toContain("%26"); // &
+    expect(url).toContain("%23"); // #
+    expect(url.split("?text=")[1]).not.toMatch(/[\s&#?]/);
+    expect(new URL(url).searchParams.get("text")).toBe(message);
+  });
+
+  it("never uses t.me/share/url", () => {
+    const { url } = buildTelegramOrderUrl("fetchfume_only", "hello");
+    expect(url).not.toContain("share");
+    expect(new URL(url).hostname).toBe("t.me");
+    expect(new URL(url).pathname).toBe("/fetchfume_only");
+  });
+
+  it("skips the text param when the link would exceed ~2000 characters", () => {
+    const long = "A long line of text\n".repeat(120); // ~2400 chars before encoding
+    expect(buildTelegramOrderUrl("fetchfume_only", long)).toEqual({ url: "https://t.me/fetchfume_only", prefilled: false });
+    expect(buildTelegramOrderUrl("fetchfume_only", "short").prefilled).toBe(true);
+    // Exactly at the limit is still allowed.
+    const base = "https://t.me/fetchfume_only?text=".length;
+    expect(buildTelegramOrderUrl("fetchfume_only", "a".repeat(2000 - base)).prefilled).toBe(true);
+    expect(buildTelegramOrderUrl("fetchfume_only", "a".repeat(2001 - base)).prefilled).toBe(false);
+  });
+
+  it("falls back to the plain chat link if the text can't be encoded", () => {
+    expect(buildTelegramOrderUrl("fetchfume_only", "bad \uD800 surrogate")).toEqual({ url: "https://t.me/fetchfume_only", prefilled: false });
+  });
+
+  it("rejects an invalid username", () => {
+    expect(() => buildTelegramOrderUrl("evil.com/x", "hi")).toThrow();
+    expect(() => buildTelegramOrderUrl("abc", "hi")).toThrow();
+  });
+
+  it("a typical 3-item order fits in the prefilled link", () => {
+    const products = [1, 2, 3].map((i) => product(i, 30));
+    const cart = priceCart(products.map((p) => ({ id: p.id, size: "10" as const, qty: 2 })), new Map(products.map((p) => [p.id, p])), settings, "phnom_penh");
+    const msg = buildOrderMessage({ orderNumber: "FF-261126-AAAA", cart, customer: { ...customer, address: "House 12, St 271, Toul Kork, near the blue gate" } });
+    expect(buildTelegramOrderUrl("fetchfume_only", msg).prefilled).toBe(true);
   });
 });
 

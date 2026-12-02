@@ -98,13 +98,16 @@ export function useMainButton(text: string, onClick: () => void, options: { acti
   return Boolean(webApp) && visible;
 }
 
-/** Opens a t.me link: inside the Mini App via Telegram, otherwise in a new tab (or same tab if blocked). */
+/**
+ * Opens a t.me link. Inside the Mini App: Telegram.WebApp.openTelegramLink.
+ * Outside: same-tab navigation (window.location.href), NOT window.open. Mobile browsers block
+ * window.open when it runs after an async step, but a same-tab navigation is always allowed.
+ * Callers must save any state they need first (the page may unload).
+ */
 export function openTelegramLink(webApp: TelegramWebApp | null, url: string) {
   if (webApp) {
     webApp.openTelegramLink(url);
     return;
   }
-  const w = window.open(url, "_blank");
-  if (w) w.opener = null;
-  else window.location.href = url;
+  window.location.href = url;
 }

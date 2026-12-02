@@ -1,9 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, useState } from "react";
-import { PAYMENT, TELEGRAM_CHAT_URL } from "@/config";
-import type { PaymentMethod } from "@/lib/order";
+import { useMemo, useRef, useState, type MouseEvent } from "react";
+import { PAYMENT, TELEGRAM_CHAT_URL, TELEGRAM_USERNAME } from "@/config";
+import { buildTelegramOrderUrl, type PaymentMethod } from "@/lib/order";
 import { Bi, T } from "../T";
 import { TelegramIcon } from "../TelegramIcon";
 import { copyText } from "./clipboard";
@@ -14,99 +14,101 @@ export interface PendingOrder {
   orderNumber: string;
   message: string;
   payment: PaymentMethod;
-  /** Whether the automatic copy worked. */
-  copied: boolean;
 }
 
-/** Confirmation screen: order number, how to send the message, payment instructions. */
+/**
+ * Confirmation screen. Shown right after "Send order" (while Telegram opens) and rebuilt from
+ * storage when the customer comes back. Fallbacks: copy the message, or open our chat without text.
+ */
 export function OrderSent({ order, onDone }: { order: PendingOrder; onDone: () => void }) {
   const t = useT();
   const webApp = useTelegram();
-  const [manualCopied, setManualCopied] = useState(false);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const [showMessage, setShowMessage] = useState(false);
   const boxRef = useRef<HTMLTextAreaElement>(null);
-  const open = () => openTelegramLink(webApp, TELEGRAM_CHAT_URL);
+  const prefilled = useMemo(() => buildTelegramOrderUrl(TELEGRAM_USERNAME, order.message).prefilled, [order.message]);
 
-  const copyAgain = async () => {
+  const copy = async () => {
     const ok = await copyText(order.message);
-    setManualCopied(ok);
+    setCopyState(ok ? "copied" : "failed");
     if (!ok) {
-      // Leave the text selected so the customer can use the system "Copy" menu.
-      boxRef.current?.focus();
-      boxRef.current?.select();
+      // Show the text selected so the customer can use the system "Copy" menu.
+      setShowMessage(true);
+      requestAnimationFrame(() => {
+        boxRef.current?.focus();
+        boxRef.current?.select();
+      });
     }
   };
 
-  const messageBox = (
-    <div>
-      <label htmlFor="order-message" className="caps mb-2 block text-[11px] font-bold"><T k="yourMessage" /></label>
-      <textarea
-        id="order-message"
-        ref={boxRef}
-        readOnly
-        value={order.message}
-        rows={10}
-        className="field w-full font-mono text-xs leading-relaxed"
-        onFocus={(e) => e.currentTarget.select()}
-        onClick={(e) => e.currentTarget.select()}
-      />
-      <button type="button" className="btn mt-3 w-full" onClick={copyAgain}>
-        {manualCopied ? <T k="copied" /> : <T k="copyMessage" />}
-      </button>
-    </div>
-  );
+  // Plain chat link (no text). Inside the Mini App it must go through Telegram.WebApp.
+  const openChat = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (!webApp) return; // normal link navigation
+    e.preventDefault();
+    openTelegramLink(webApp, TELEGRAM_CHAT_URL);
+  };
 
   return (
-    <div className="mx-auto max-w-xl">
-      <p className="caps text-[11px] font-bold text-neutral-500"><T k="orderNumber" /></p>
-      <p className="mt-1 select-all font-mono text-3xl font-extrabold tracking-tight">{order.orderNumber}</p>
-      <h1 className="mt-8 text-3xl font-extrabold"><T k="orderSentTitle" /></h1>
+    <div className="mx-auto max-w-2xl">
+      <p className="mono text-xs font-bold uppercase"><T k="orderNumber" /></p>
+      <p className="mono mt-1 select-all break-all text-4xl font-bold tracking-tight sm:text-5xl">{order.orderNumber}</p>
+      <h1 className="display mt-8 text-6xl sm:text-7xl"><T k="orderSentTitle" /></h1>
 
-      <div className="mt-6 space-y-4">
-        {order.copied ? (
-          <>
-            <div className="border border-black p-4">
-              <p className="font-bold">✓ <T k="stepCopied" /></p>
-              <p className="mt-1 text-sm text-neutral-600"><T k="stepPasteHint" /></p>
-            </div>
-            <button type="button" className="btn-outline w-full" onClick={open}>
-              <TelegramIcon />
-              <T k="openTelegramAgain" />
-            </button>
-            <details className="border-t border-neutral-200 pt-4">
-              <summary className="cursor-pointer text-sm underline underline-offset-4"><T k="yourMessage" /></summary>
-              <div className="mt-4">{messageBox}</div>
-            </details>
-          </>
-        ) : (
-          <>
-            <p className="border border-black p-4 text-sm font-bold" role="status"><T k="copyFailed" /></p>
-            {messageBox}
-            <button type="button" className={manualCopied ? "btn w-full" : "btn-outline w-full"} onClick={open}>
-              <TelegramIcon />
-              <T k="openTelegram" />
-            </button>
-          </>
-        )}
+      <div className="brut-box mt-8 bg-black p-5 text-white" role="status">
+        <p className="mono text-[11px] font-bold uppercase">— Telegram</p>
+        <p className="mt-2 text-lg font-extrabold leading-snug">
+          {prefilled ? <T k="orderReadyNote" /> : <T k="orderCopyOnlyNote" />}
+        </p>
       </div>
 
-      <section className="mt-10 border-t border-black pt-6">
-        <h2 className="caps mb-3 text-[11px] font-bold"><T k="paymentInstructions" /></h2>
+      <div className="mt-8 grid gap-4 sm:grid-cols-2">
+        <button type="button" className="btn" onClick={copy}>
+          {copyState === "copied" ? <>✓ <T k="copied" /></> : <T k="copyMessage" />}
+        </button>
+        <a href={TELEGRAM_CHAT_URL} className="btn-outline" onClick={openChat}>
+          <TelegramIcon />
+          <T k="openOurChat" />
+        </a>
+      </div>
+      {copyState === "failed" ? <p className="mt-3 text-sm font-bold" role="alert"><T k="copyFailedHint" /></p> : null}
+
+      <details className="mt-6 border-y-2 border-black py-4" open={showMessage} onToggle={(e) => setShowMessage(e.currentTarget.open)}>
+        <summary className="mono cursor-pointer text-xs font-bold uppercase"><T k="yourMessage" /></summary>
+        <textarea
+          id="order-message"
+          ref={boxRef}
+          readOnly
+          value={order.message}
+          rows={10}
+          aria-label={t("yourMessage")}
+          className="field mono mt-4 w-full text-xs leading-relaxed"
+          onFocus={(e) => e.currentTarget.select()}
+        />
+      </details>
+
+      <section className="mt-12">
+        <h2 className="mb-4 flex items-baseline gap-3 border-b-[3px] border-black pb-2">
+          <span className="mono text-xs font-bold" aria-hidden>01 /</span>
+          <span className="text-2xl font-black uppercase"><T k="paymentInstructions" /></span>
+        </h2>
         {order.payment === "aba" ? (
-          <div className="space-y-4">
-            <p className="text-sm leading-relaxed"><T k="abaInstruction" vars={{ order: order.orderNumber }} /></p>
-            <p className="text-sm font-bold"><Bi en={PAYMENT.abaNote.en} km={PAYMENT.abaNote.km} /></p>
-            <div className="relative mx-auto aspect-square w-full max-w-[280px] border border-black bg-white">
-              <Image src={PAYMENT.khqrImage} alt={t("khqrAlt")} fill sizes="280px" className="object-contain p-2" />
+          <div className="space-y-5">
+            <p className="text-base font-semibold leading-relaxed"><T k="abaInstruction" vars={{ order: order.orderNumber }} /></p>
+            <p className="mono border-2 border-black p-3 text-sm font-bold"><Bi en={PAYMENT.abaNote.en} km={PAYMENT.abaNote.km} /></p>
+            <div className="relative mx-auto aspect-square w-full max-w-[300px] border-[3px] border-black bg-white shadow-[6px_6px_0_#000]">
+              <Image src={PAYMENT.khqrImage} alt={t("khqrAlt")} fill sizes="300px" className="object-contain p-3" />
             </div>
           </div>
         ) : (
-          <p className="text-sm leading-relaxed"><T k="codInstruction" /></p>
+          <p className="text-base font-semibold leading-relaxed"><T k="codInstruction" /></p>
         )}
       </section>
 
-      <div className="mt-10 border-t border-black pt-6">
+      <p className="display mt-12 text-3xl sm:text-4xl"><T k="weWillConfirm" /></p>
+
+      <div className="mt-10 border-t-[3px] border-black pt-6">
         <button type="button" className="btn w-full" onClick={onDone}><T k="done" /></button>
-        <p className="mt-2 text-center text-xs text-neutral-500"><T k="doneHint" /></p>
+        <p className="mono mt-3 text-center text-[11px] font-bold uppercase"><T k="doneHint" /></p>
       </div>
     </div>
   );

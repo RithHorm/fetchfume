@@ -78,6 +78,68 @@ export function countActive(f: Filters): number {
   );
 }
 
+// ---------- quick-filter chips (sticky shop bar) ----------
+
+export type Chip =
+  | { kind: "all" }
+  | { kind: "tag"; tag: FilterTag }
+  | { kind: "type"; type: ProductType }
+  | { kind: "occasion"; occasion: Occasion };
+
+/** All · Best sellers · New · Sale · Designer · Clone · each occasion. */
+export const SHOP_CHIPS: readonly Chip[] = [
+  { kind: "all" },
+  { kind: "tag", tag: "bestseller" },
+  { kind: "tag", tag: "new" },
+  { kind: "tag", tag: "sale" },
+  { kind: "type", type: "designer" },
+  { kind: "type", type: "clone" },
+  ...OCCASIONS.map((occasion) => ({ kind: "occasion" as const, occasion })),
+];
+
+export function chipKey(chip: Chip): string {
+  switch (chip.kind) {
+    case "all": return "all";
+    case "tag": return `tag:${chip.tag}`;
+    case "type": return `type:${chip.type}`;
+    case "occasion": return `occasion:${chip.occasion}`;
+  }
+}
+
+/** "All" is on when no chip-controlled filter (tag, type, occasion) is set. */
+export function isChipOn(f: Filters, chip: Chip): boolean {
+  switch (chip.kind) {
+    case "all": return f.tag === null && f.type === null && f.occasions.length === 0;
+    case "tag": return f.tag === chip.tag;
+    case "type": return f.type === chip.type;
+    case "occasion": return f.occasions.includes(chip.occasion);
+  }
+}
+
+/**
+ * Tapping a chip: tag and type chips toggle a single value, occasion chips toggle in a list,
+ * "All" clears tag/type/occasions (search and the Filters-sheet values are kept).
+ */
+export function applyChip(f: Filters, chip: Chip): Filters {
+  switch (chip.kind) {
+    case "all": return { ...f, tag: null, type: null, occasions: [] };
+    case "tag": return { ...f, tag: f.tag === chip.tag ? null : chip.tag };
+    case "type": return { ...f, type: f.type === chip.type ? null : chip.type };
+    case "occasion":
+      return {
+        ...f,
+        occasions: f.occasions.includes(chip.occasion)
+          ? f.occasions.filter((o) => o !== chip.occasion)
+          : [...f.occasions, chip.occasion],
+      };
+  }
+}
+
+/** Active filters that live in the Filters sheet (brand, gender, price range). */
+export function countSheetFilters(f: Filters): number {
+  return (f.brand ? 1 : 0) + (f.gender ? 1 : 0) + (f.min !== null || f.max !== null ? 1 : 0);
+}
+
 const normalize = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "");
 
 type Filterable = Pick<Product, "name" | "brand" | "inspiredBy" | "notes" | "occasions" | "type" | "gender" | "sizes" | "badges">;

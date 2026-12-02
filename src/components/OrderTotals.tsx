@@ -17,7 +17,7 @@ export function OrderTotals({ cart }: { cart: PricedCart }) {
               <T k="addMoreForFree" vars={{ amount: formatUSD(d.amountToFree) }} />
             </p>
           ) : d.free && d.baseFee > 0 ? (
-            <p className="text-xs text-neutral-600"><T k="freeDeliveryUnlocked" /></p>
+            <p className="text-xs"><T k="freeDeliveryUnlocked" /></p>
           ) : null}
           <div className="border-t border-black pt-3">
             <Row label={<T k="total" />} value={formatUSD(cart.total)} strong />
@@ -39,7 +39,7 @@ function Row({ label, value, strong, small }: { label: ReactNode; value: ReactNo
   return (
     <div className={`flex items-baseline justify-between gap-4 ${strong ? "text-base font-extrabold" : ""}`}>
       <dt>{label}</dt>
-      <dd className={`text-right tabular-nums ${small ? "max-w-[60%] text-xs text-neutral-600" : ""}`}>{value}</dd>
+      <dd className={`text-right tabular-nums ${small ? "max-w-[60%] text-xs" : ""}`}>{value}</dd>
     </div>
   );
 }

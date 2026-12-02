@@ -1,12 +1,40 @@
 /**
- * Order number + plain-text order message (always English, for the shop owner).
- * Pure apart from the random source, which is injectable for tests.
+ * Order number, plain-text order message (always English, for the shop owner) and the
+ * prefilled Telegram chat link. Pure apart from the random source, which is injectable for tests.
  */
-import { formatUSDExact, phnomPenhDate, phnomPenhDateTime } from "./format";
+import { formatUSDExact, phnomPenhDate } from "./format";
 import type { PricedCart } from "./pricing";
 import { cleanLine, cleanMultiline } from "./safe";
 
 export const TELEGRAM_MESSAGE_LIMIT = 4096;
+
+/** Longest prefilled link we generate; above this, the text param is skipped (copy + paste instead). */
+export const TELEGRAM_URL_MAX = 2000;
+
+const TELEGRAM_USERNAME_RE = /^[A-Za-z0-9_]{5,32}$/;
+
+/**
+ * Link that opens OUR chat with the order pre-typed: https://t.me/{username}?text={encoded}.
+ * The customer still has to tap Send (human confirmation). Never uses t.me/share/url.
+ * If the encoded link would exceed `max` characters (or the text can't be encoded), returns the
+ * plain chat link and `prefilled: false`; the message is then pasted from the clipboard.
+ */
+export function buildTelegramOrderUrl(
+  username: string,
+  message: string,
+  max: number = TELEGRAM_URL_MAX,
+): { url: string; prefilled: boolean } {
+  if (!TELEGRAM_USERNAME_RE.test(username)) throw new Error("Invalid Telegram username");
+  const chat = `https://t.me/${username}`;
+  let withText: string;
+  try {
+    withText = `${chat}?text=${encodeURIComponent(message)}`;
+  } catch {
+    // encodeURIComponent throws on lone surrogates; fall back to copy + paste.
+    return { url: chat, prefilled: false };
+  }
+  return withText.length <= max ? { url: withText, prefilled: true } : { url: chat, prefilled: false };
+}
 
 export const FIELD_LIMITS = {
   name: 60,
@@ -58,47 +86,42 @@ export interface OrderMessageInput {
   orderNumber: string;
   cart: PricedCart;
   customer: CustomerDetails;
-  now?: Date;
 }
 
-export function buildOrderMessage({ orderNumber, cart, customer, now = new Date() }: OrderMessageInput): string {
+/**
+ * Short, plain-English order message (it is pre-typed into our Telegram chat, so it must stay
+ * well under the ~2000-character link budget for normal carts). Built ONLY from validated,
+ * priced cart lines and sanitized customer fields.
+ */
+export function buildOrderMessage({ orderNumber, cart, customer }: OrderMessageInput): string {
   const name = cleanLine(customer.name, FIELD_LIMITS.name);
   const phone = cleanLine(customer.phone, FIELD_LIMITS.phone);
   const province = cleanLine(customer.provinceName ?? "", 40);
 
-  const head: string[] = [
-    `NEW ORDER ${orderNumber}`,
-    `Date: ${phnomPenhDateTime(now)} (Phnom Penh)`,
-    "",
-    "ITEMS",
-  ];
+  const head: string[] = [`ORDER ${orderNumber}`, ""];
 
   const items: string[] = cart.lines.map((l, i) => {
-    const title = `${i + 1}. ${truncate(cleanLine(l.name, 80), 60)}${l.brand ? ` - ${truncate(cleanLine(l.brand, 60), 40)}` : ""}`;
-    const unit = l.onSale
-      ? `${formatUSDExact(l.unitPrice)} (sale, was ${formatUSDExact(l.regularPrice)})`
-      : formatUSDExact(l.unitPrice);
-    return `${title}\n   ${sizeLabel(l.size, l.ml)} x ${l.qty} @ ${unit} = ${formatUSDExact(l.lineTotal)}`;
+    const title = `${i + 1}. ${truncate(cleanLine(l.name, 80), 60)}`;
+    const sale = l.onSale ? ` (sale, was ${formatUSDExact(l.regularPrice)})` : "";
+    return `${title}\n   ${sizeLabel(l.size, l.ml)} x${l.qty} @ ${formatUSDExact(l.unitPrice)}${sale} = ${formatUSDExact(l.lineTotal)}`;
   });
 
   const totals: string[] = ["", `Subtotal: ${formatUSDExact(cart.subtotal)}`];
   if (cart.delivery.kind === "phnom_penh") {
-    totals.push(`Delivery (Phnom Penh): ${cart.delivery.free ? "FREE" : formatUSDExact(cart.delivery.fee)}`);
+    totals.push(`Delivery: ${cart.delivery.free ? "FREE" : formatUSDExact(cart.delivery.fee)}`);
     totals.push(`TOTAL: ${formatUSDExact(cart.total)}`);
   } else {
-    totals.push(`Delivery (province): to be confirmed (from ${formatUSDExact(cart.delivery.fromFee)})`);
+    totals.push(`Delivery: TBC (from ${formatUSDExact(cart.delivery.fromFee)})`);
     totals.push(`TOTAL (excl. delivery): ${formatUSDExact(cart.total)}`);
   }
-  totals.push("", `Payment: ${PAYMENT_LABEL[customer.payment]}`);
+  totals.push(`Payment: ${PAYMENT_LABEL[customer.payment]}`);
 
   const customerBlock = (address: string) => [
     "",
-    "CUSTOMER",
     `Name: ${name}`,
     `Phone: ${phone}`,
     customer.area === "phnom_penh" ? "Area: Phnom Penh" : `Area: Province - ${province || "(not given)"}`,
-    "Address / notes:",
-    address || "(none)",
+    `Address: ${address || "(none)"}`,
   ];
 
   const assemble = (address: string, itemLines: string[]) =>

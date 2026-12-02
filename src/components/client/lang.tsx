@@ -5,7 +5,6 @@ import { DEFAULT_LANG } from "@/config";
 import { t, type MessageKey, type Vars } from "@/i18n";
 import type { Lang } from "@/lib/types";
 import { STORAGE_KEYS, storageSet } from "./storage";
-import { T } from "../T";
 
 const EVENT = "ff-lang-change";
 
@@ -35,21 +34,4 @@ export function setLang(lang: Lang) {
   d.setAttribute("data-lang", lang);
   storageSet(STORAGE_KEYS.lang, lang); // may fail silently; language still switches for this visit
   window.dispatchEvent(new Event(EVENT));
-}
-
-export function LangToggle() {
-  const lang = useLang();
-  return (
-    <button
-      type="button"
-      onClick={() => setLang(lang === "km" ? "en" : "km")}
-      className="press flex h-10 min-w-10 items-center justify-center px-2 text-sm font-bold"
-      aria-label={t(lang, "switchLanguage")}
-    >
-      {/* Shows the language you'd switch TO. Bilingual spans avoid a flash before hydration. */}
-      <span data-l="en" lang="km">ខ្មែរ</span>
-      <span data-l="km" lang="en">EN</span>
-      <span className="sr-only"><T k="switchLanguage" /></span>
-    </button>
-  );
 }

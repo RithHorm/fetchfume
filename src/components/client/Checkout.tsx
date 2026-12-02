@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { TELEGRAM_CHAT_URL } from "@/config";
+import { TELEGRAM_USERNAME } from "@/config";
 import { sizeLabel } from "@/i18n/size";
 import type { MessageKey } from "@/i18n";
 import { formatUSD } from "@/lib/format";
-import { buildOrderMessage, FIELD_LIMITS, generateOrderNumber, TELEGRAM_MESSAGE_LIMIT, type PaymentMethod } from "@/lib/order";
+import {
+  buildOrderMessage, buildTelegramOrderUrl, FIELD_LIMITS, generateOrderNumber, TELEGRAM_MESSAGE_LIMIT, type PaymentMethod,
+} from "@/lib/order";
 import { normalizeCambodianPhone } from "@/lib/phone";
 import type { DeliveryArea } from "@/lib/pricing";
 import { findProvince, PROVINCES } from "@/lib/provinces";
@@ -23,6 +25,7 @@ import { OrderSent, type PendingOrder } from "./OrderSent";
 import { STORAGE_KEYS, storageGet, storageRemove, storageSet } from "./storage";
 import { openTelegramLink, useMainButton, useTelegram } from "./telegram";
 
+/** Untrusted JSON from storage. Older saved orders may still carry a `copied` field; it is ignored. */
 function parsePending(raw: string | null): PendingOrder | null {
   if (!raw) return null;
   try {
@@ -30,10 +33,9 @@ function parsePending(raw: string | null): PendingOrder | null {
     if (
       typeof p.orderNumber === "string" && /^FF-\d{6}-[A-Z0-9]{4}$/.test(p.orderNumber) &&
       typeof p.message === "string" && p.message.length <= TELEGRAM_MESSAGE_LIMIT &&
-      (p.payment === "aba" || p.payment === "cod") &&
-      typeof p.copied === "boolean"
+      (p.payment === "aba" || p.payment === "cod")
     ) {
-      return { orderNumber: p.orderNumber, message: p.message, payment: p.payment, copied: p.copied };
+      return { orderNumber: p.orderNumber, message: p.message, payment: p.payment };
     }
   } catch {
     /* ignore corrupt data */
@@ -54,7 +56,7 @@ export function Checkout() {
   }, []);
 
   if (!ready || !loaded) {
-    return <p className="py-20 text-center text-sm text-neutral-500"><T k="loading" /></p>;
+    return <p className="py-20 text-center text-sm"><T k="loading" /></p>;
   }
 
   if (pending) {
@@ -84,6 +86,8 @@ export function Checkout() {
   return (
     <CheckoutForm
       onSent={(order) => {
+        // Saved BEFORE Telegram opens: if the browser leaves this page, the confirmation
+        // screen is rebuilt from storage when the customer comes back.
         storageSet(STORAGE_KEYS.pendingOrder, JSON.stringify(order));
         setPending(order);
         window.scrollTo({ top: 0 });
@@ -124,7 +128,9 @@ function CheckoutForm({ onSent }: { onSent: (order: PendingOrder) => void }) {
     return { errors: e, phone: normalizedPhone };
   }
 
-  async function onSubmit(ev: FormEvent) {
+  // Deliberately synchronous (no await before navigating): mobile browsers block opening
+  // links after an async delay. Order: start the copy, save the order, then open Telegram.
+  function onSubmit(ev: FormEvent) {
     ev.preventDefault();
     if (busy) return;
     const result = validate();
@@ -150,11 +156,14 @@ function CheckoutForm({ onSent }: { onSent: (order: PendingOrder) => void }) {
         payment,
       },
     });
-    const copied = await copyText(message);
-    onSent({ orderNumber, message, payment, copied });
-    // Only jump to Telegram automatically when the message is on the clipboard;
-    // otherwise the customer first copies it from the box on the next screen.
-    if (copied) openTelegramLink(webApp, TELEGRAM_CHAT_URL);
+    // 1. Copy silently as a backup for the prefilled text (not awaited; failure is ignored).
+    void copyText(message).catch(() => false);
+    // 2. Our chat with the order pre-typed (plain chat link if the message is too long).
+    const { url } = buildTelegramOrderUrl(TELEGRAM_USERNAME, message);
+    // 3. Save the order and show the confirmation screen.
+    onSent({ orderNumber, message, payment });
+    // 4. Open Telegram (Mini App: openTelegramLink; browser: same-tab navigation).
+    openTelegramLink(webApp, url);
     setBusy(false);
   }
 
@@ -222,19 +231,19 @@ function CheckoutForm({ onSent }: { onSent: (order: PendingOrder) => void }) {
             <Choice name="payment" checked={payment === "aba"} onChange={() => setPayment("aba")} title={<T k="payAba" />} hint={<T k="payAbaHint" />} />
             <Choice name="payment" checked={payment === "cod"} onChange={() => setPayment("cod")} title={<T k="payCod" />} hint={<T k="payCodHint" />} />
           </div>
-          <p className="text-xs text-neutral-500"><T k="noOnlinePayment" /></p>
+          <p className="text-xs"><T k="noOnlinePayment" /></p>
         </Section>
       </div>
 
-      <aside className="md:sticky md:top-24 md:self-start">
-        <h2 className="caps mb-4 text-[11px] font-bold"><T k="orderSummary" /></h2>
-        <ul className="mb-4 space-y-3 border-y border-black py-4 text-sm">
+      <aside className="brut-box p-4 md:sticky md:top-[calc(var(--safe-top)+var(--header-h)+1.5rem)] md:self-start">
+        <h2 className="mb-4 text-2xl font-black uppercase"><T k="orderSummary" /></h2>
+        <ul className="mb-4 space-y-3 border-y-[3px] border-black py-4 text-sm">
           {cart.lines.map((l) => (
             <li key={`${l.id}-${l.size}`} className="flex justify-between gap-3">
               <span className="min-w-0">
                 <span className="block truncate font-bold">{l.name}</span>
-                <span className="text-xs text-neutral-600">
-                  <L label={sizeLabel(l.size, l.ml)} /> × {l.qty}
+                <span className="text-xs">
+                  <span className="mono uppercase"><L label={sizeLabel(l.size, l.ml)} /> × {l.qty}</span>
                   {l.onSale ? <> · <T k="sale" /></> : null}
                 </span>
               </span>
@@ -260,7 +269,7 @@ function CheckoutForm({ onSent }: { onSent: (order: PendingOrder) => void }) {
 function Section({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
     <section className="space-y-4">
-      <h2 className="caps border-b border-black pb-2 text-[11px] font-bold">{title}</h2>
+      <h2 className="border-b-[3px] border-black pb-2 text-2xl font-black uppercase">{title}</h2>
       {children}
     </section>
   );
@@ -285,7 +294,7 @@ function Field({
     <div>
       <label htmlFor={id} className="mb-1.5 block text-sm font-bold">{label}</label>
       {children(id, describedBy)}
-      {hint && !error ? <p id={hintId} className="mt-1 text-xs text-neutral-500">{hint}</p> : null}
+      {hint && !error ? <p id={hintId} className="mt-1 text-xs">{hint}</p> : null}
       {error ? <p id={errId} className="mt-1 text-xs font-bold"><span aria-hidden>! </span><T k={error} /></p> : null}
     </div>
   );
@@ -301,14 +310,18 @@ function Choice({
   hint?: ReactNode;
 }) {
   return (
-    <label className={`press flex cursor-pointer items-start gap-3 border p-3 transition-colors ${checked ? "border-black bg-black text-white" : "border-neutral-300 hover:border-black"}`}>
+    <label
+      className={`flex cursor-pointer items-start gap-3 border-2 border-black p-3 transition-[transform,box-shadow] duration-100 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-black ${
+        checked ? "translate-x-[3px] translate-y-[3px] bg-black text-white" : "bg-white shadow-[3px_3px_0_#000]"
+      }`}
+    >
       <input type="radio" name={name} checked={checked} onChange={onChange} className="sr-only" />
-      <span aria-hidden className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center border ${checked ? "border-white" : "border-black"}`}>
+      <span aria-hidden className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center border-2 ${checked ? "border-white" : "border-black"}`}>
         {checked ? <span className="h-2 w-2 bg-white" /> : null}
       </span>
       <span>
-        <span className="block text-sm font-bold">{title}</span>
-        {hint ? <span className={`mt-0.5 block text-xs ${checked ? "text-white/75" : "text-neutral-500"}`}>{hint}</span> : null}
+        <span className="block text-sm font-extrabold uppercase">{title}</span>
+        {hint ? <span className="mt-0.5 block text-xs">{hint}</span> : null}
       </span>
     </label>
   );

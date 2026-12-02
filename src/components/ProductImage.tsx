@@ -36,10 +36,10 @@ export function ProductImage({
     );
   }
   return (
-    <div className={`absolute inset-0 flex flex-col items-center justify-center gap-3 bg-neutral-100 text-neutral-300 ${muted ? "opacity-60" : ""}`}>
-      <FMark className="h-1/4 max-h-20 w-auto" />
+    <div className={`absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white ${muted ? "text-[var(--muted)]" : "text-black"}`}>
+      <FMark className="h-1/4 max-h-24 w-auto" />
       {showLabel ? (
-        <span className="px-2 text-center text-[11px] text-neutral-400">
+        <span className="mono px-2 text-center text-[11px] font-bold uppercase">
           <T k="noPhoto" />
         </span>
       ) : null}

@@ -76,14 +76,20 @@ export function parseCsv(input: string): string[][] {
   return rows;
 }
 
+/** "Price Full", " price-full ", "PRICE_FULL" -> "price_full". */
+export function normalizeHeader(h: string): string {
+  return h.trim().toLowerCase().replace(/[\s-]+/g, "_");
+}
+
 /**
- * Turns parsed rows into objects keyed by the header row (trimmed, lower-case).
+ * Turns parsed rows into objects keyed by the header row (normalized: trimmed, lower-case,
+ * spaces/dashes as "_", so a header typed "Price Full" still maps to price_full).
  * Completely blank rows are dropped. `rowNumber` matches the row number shown in Google Sheets.
  */
 export function csvToRecords(rows: string[][]): { headers: string[]; records: { rowNumber: number; data: Record<string, string> }[] } {
   const [headerRow, ...body] = rows;
   if (!headerRow) return { headers: [], records: [] };
-  const headers = headerRow.map((h) => h.trim().toLowerCase());
+  const headers = headerRow.map(normalizeHeader);
   const records: { rowNumber: number; data: Record<string, string> }[] = [];
   body.forEach((cells, index) => {
     if (cells.every((c) => c.trim() === "")) return;
